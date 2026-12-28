@@ -1,0 +1,28 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Build files
+build/
+dist/
+artifacts/
+*.apk
+*.aab
+
+# Temporary files
+tmp/
+temp/
+uploads/
+*.log
+
+# Node.js
+node_modules/
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
