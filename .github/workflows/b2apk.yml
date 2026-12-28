@@ -30,6 +30,8 @@ jobs:
     name: Build Android APK
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    env:
+      MAX_APK_MB: 1024
     steps:
       - name: Checkout workflow repository
         uses: actions/checkout@v4
@@ -140,7 +142,7 @@ jobs:
             flutter pub get 2>&1 | tee -a "$LOG"
             BUILD_STATUS=${PIPESTATUS[0]}
             if [[ $BUILD_STATUS -eq 0 ]]; then
-              flutter build apk --release 2>&1 | tee -a "$LOG"
+              flutter build apk --release --split-per-abi 2>&1 | tee -a "$LOG"
               BUILD_STATUS=${PIPESTATUS[0]}
             fi
           else
@@ -230,14 +232,22 @@ jobs:
           fi
 
           if [[ $BUILD_STATUS -eq 0 ]]; then
-            APK="$(find . -type f \( -path '*/build/outputs/apk/*/*.apk' -o -path '*/build/app/outputs/flutter-apk/*.apk' \) -not -name '*androidTest*' -print -quit)"
-            if [[ -n "$APK" ]]; then
-              cp "$APK" "$OUT/$(basename "$APK")"
-              echo "APK_OUTPUT=$OUT/$(basename "$APK")" >> "$GITHUB_OUTPUT"
-              echo "APK created: $APK" | tee -a "$LOG"
-            else
+            COPIED=0
+            while IFS= read -r APK; do
+              NAME="$(basename "$APK")"
+              SIZE_MB=$(( $(stat -c%s "$APK") / 1048576 ))
+              if (( SIZE_MB >= MAX_APK_MB )); then
+                echo "Skip $NAME (${SIZE_MB} MB, melebihi batas ${MAX_APK_MB} MB)" | tee -a "$LOG"
+                continue
+              fi
+              cp "$APK" "$OUT/$NAME"
+              echo "APK_OUTPUT=$OUT/$NAME" >> "$GITHUB_OUTPUT"
+              echo "APK created: $APK (${SIZE_MB} MB)" | tee -a "$LOG"
+              COPIED=$((COPIED + 1))
+            done < <(find . -type f \( -path '*/build/outputs/apk/*/*.apk' -o -path '*/build/app/outputs/flutter-apk/*.apk' \) -not -name '*androidTest*' | sort)
+            if (( COPIED == 0 )); then
               BUILD_STATUS=1
-              echo "ERROR: Build command finished but no APK was found in Android APK output folders." | tee -a "$LOG"
+              echo "ERROR: Tidak ada APK yang ditemukan atau semua APK melebihi ${MAX_APK_MB} MB." | tee -a "$LOG"
             fi
           fi
 
